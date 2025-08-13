@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fasting Timer</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#007bff" />
+  <style>
+    body {
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      background: #f4f4f4;
+    }
+    h1 {
+      font-size: 3em;
+      margin: 0.5em 0;
+    }
+    .buttons {
+      display: flex;
+      gap: 0.5em;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      padding: 1em;
+      font-size: 1.2em;
+      border: none;
+      border-radius: 8px;
+      background: #007bff;
+      color: white;
+      cursor: pointer;
+    }
+    button:disabled {
+      background: #ccc;
+    }
+    .controls {
+      margin-top: 1em;
+      display: flex;
+      gap: 1em;
+    }
+  </style>
+</head>
+<body>
+  <h1 id="time">00:00</h1>
+  <div class="buttons">
+    <button onclick="setTimer(12)">12h</button>
+    <button onclick="setTimer(13)">13h</button>
+    <button onclick="setTimer(14)">14h</button>
+    <button onclick="setTimer(15)">15h</button>
+    <button onclick="setTimer(16)">16h</button>
+  </div>
+  <div class="controls">
+    <button onclick="startTimer()">Start</button>
+    <button onclick="stopTimer()">Stop</button>
+    <button onclick="resetTimer()">Reset</button>
+  </div>
+  <audio id="alarm" src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg"></audio>
+
+  <script>
+    let totalMinutes = 0;
+    let remainingMinutes = 0;
+    let timerInterval = null;
+    let endTime = null;
+
+    function updateDisplay() {
+      let hours = Math.floor(remainingMinutes / 60);
+      let minutes = remainingMinutes % 60;
+      document.getElementById('time').textContent =
+        String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+    }
+
+    function setTimer(hours) {
+      totalMinutes = hours * 60;
+      remainingMinutes = totalMinutes;
+      endTime = null;
+      updateDisplay();
+      localStorage.setItem('timerData', JSON.stringify({ totalMinutes, remainingMinutes, endTime }));
+    }
+
+    function startTimer() {
+      if (remainingMinutes > 0 && !timerInterval) {
+        endTime = Date.now() + remainingMinutes * 60000;
+        localStorage.setItem('timerData', JSON.stringify({ totalMinutes, remainingMinutes, endTime }));
+        timerInterval = setInterval(() => {
+          remainingMinutes = Math.max(0, Math.round((endTime - Date.now()) / 60000));
+          updateDisplay();
+          if (remainingMinutes <= 0) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            playAlarm();
+          }
+        }, 60000); // update every minute
+      }
+    }
+
+    function stopTimer() {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+
+    function resetTimer() {
+      stopTimer();
+      remainingMinutes = totalMinutes;
+      endTime = null;
+      updateDisplay();
+      localStorage.setItem('timerData', JSON.stringify({ totalMinutes, remainingMinutes, endTime }));
+    }
+
+    function playAlarm() {
+      document.getElementById('alarm').play();
+      if (navigator.vibrate) {
+        navigator.vibrate([500, 200, 500]);
+      }
+      alert('Time is up!');
+    }
+
+    window.addEventListener('load', () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js');
+      }
+      let saved = JSON.parse(localStorage.getItem('timerData'));
+      if (saved) {
+        totalMinutes = saved.totalMinutes;
+        remainingMinutes = saved.remainingMinutes;
+        endTime = saved.endTime;
+        if (endTime && Date.now() < endTime) {
+          timerInterval = setInterval(() => {
+            remainingMinutes = Math.max(0, Math.round((endTime - Date.now()) / 60000));
+            updateDisplay();
+            if (remainingMinutes <= 0) {
+              clearInterval(timerInterval);
+              timerInterval = null;
+              playAlarm();
+            }
+          }, 60000);
+        } else if (endTime && Date.now() >= endTime) {
+          remainingMinutes = 0;
+          updateDisplay();
+        } else {
+          updateDisplay();
+        }
+      } else {
+        setTimer(12);
+      }
+    });
+  </script>
+</body>
+</html>
